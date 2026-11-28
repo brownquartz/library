@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>도서관 시스템</title>
+<style>
+  body { font-family: -apple-system, "Segoe UI", sans-serif; max-width: 960px; margin: 0 auto; padding: 20px; background: #f7f7f9; color: #222; }
+  h1 { font-size: 22px; }
+  h2 { font-size: 17px; margin-top: 0; }
+  section { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  label { display: inline-block; width: 90px; font-size: 13px; color: #555; }
+  input, select { padding: 5px 7px; margin: 3px 0; border: 1px solid #ccc; border-radius: 4px; }
+  button { padding: 6px 12px; border: none; border-radius: 4px; background: #2d6cdf; color: #fff; cursor: pointer; font-size: 13px; }
+  button:hover { background: #1f55b8; }
+  button.secondary { background: #888; }
+  button.danger { background: #d9534f; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+  .msg { font-size: 13px; padding: 6px 10px; border-radius: 4px; margin-top: 8px; }
+  .msg.ok { background: #e6f4ea; color: #1e7b34; }
+  .msg.err { background: #fdecea; color: #c0392b; }
+  .hidden { display: none; }
+  .badge { font-size: 11px; padding: 2px 6px; border-radius: 10px; background: #eef; color: #335; }
+  .pager { margin-top: 8px; display: flex; gap: 6px; align-items: center; }
+  .tabbtn { background: #eee; color: #333; }
+  .tabbtn.active { background: #2d6cdf; color: #fff; }
+</style>
+</head>
+<body>
+
+<h1>📚 도서관 시스템</h1>
+
+<section id="authSection">
+  <div class="row">
+    <button class="tabbtn active" onclick="switchTab('member', this)">회원 로그인</button>
+    <button class="tabbtn" onclick="switchTab('librarian', this)">사서 로그인</button>
+    <button class="tabbtn" onclick="switchTab('signup', this)">회원계정 만들기</button>
+  </div>
+
+  <div id="tab-member">
+    <h2>회원 로그인</h2>
+    <div class="row"><label>계정명</label><input id="m-accountName"></div>
+    <div class="row"><label>비밀번호</label><input id="m-password" type="password"></div>
+    <div class="row"><label>내 회원ID</label><input id="m-memberId" type="number" placeholder="계정 만들 때 입력한 번호"></div>
+    <button onclick="loginMember()">로그인</button>
+  </div>
+
+  <div id="tab-librarian" class="hidden">
+    <h2>사서 로그인</h2>
+    <div class="row"><label>계정명</label><input id="l-accountName" value="admin"></div>
+    <div class="row"><label>비밀번호</label><input id="l-password" type="password" value="admin123"></div>
+    <button onclick="loginLibrarian()">로그인</button>
+  </div>
+
+  <div id="tab-signup" class="hidden">
+    <h2>회원계정 만들기</h2>
+    <p style="font-size:12px;color:#777">먼저 사서가 '회원 추가'로 내 정보를 등록해줘야 하고, 그때 받은 회원ID가 필요함.</p>
+    <div class="row"><label>회원ID</label><input id="s-memberId" type="number"></div>
+    <div class="row"><label>계정명</label><input id="s-accountName"></div>
+    <div class="row"><label>비밀번호</label><input id="s-password" type="password"></div>
+    <button onclick="signupMemberAccount()">계정 생성</button>
+  </div>
+
+  <div id="authMsg"></div>
+</section>
+
+<section id="whoami" class="hidden">
+  <span id="whoamiText"></span>
+  <button class="secondary" onclick="logout()" style="float:right">로그아웃</button>
+</section>
+
+<section id="librarianPanel" class="hidden">
+  <h2>🛠 사서 관리</h2>
+
+  <h3>책 추가</h3>
+  <div class="row"><label>제목</label><input id="b-title"></div>
+  <div class="row"><label>저자</label><input id="b-author"></div>
+  <div class="row"><label>분류</label><input id="b-category"></div>
+  <div class="row"><label>출판연도</label><input id="b-year" type="number"></div>
+  <div class="row"><label>전체권수</label><input id="b-total" type="number" value="1"></div>
+  <button onclick="addBookWithInventory()">책+재고 추가</button>
+
+  <h3>회원 추가</h3>
+  <div class="row"><label>이름</label><input id="mem-name"></div>
+  <div class="row"><label>생년월일</label><input id="mem-birth" type="date"></div>
+  <button onclick="addMember()">회원 추가</button>
+
+  <h3>대출 등록 (회원에게 책 빌려주기)</h3>
+  <div class="row"><label>회원ID</label><input id="loan-memberId" type="number"></div>
+  <div class="row"><label>재고ID</label><input id="loan-inventoryId" type="number"></div>
+  <div class="row"><label>대출기간</label>
+    <select id="loan-duration">
+      <option value="3">3일</option>
+      <option value="7" selected>1주</option>
+      <option value="30">1개월</option>
+    </select>
+  </div>
+  <button onclick="addLoanByLibrarian()">대출 등록</button>
+
+  <h3>회원 목록</h3>
+  <button class="secondary" onclick="loadMembers()">새로고침</button>
+  <table id="memberTable"><thead><tr><th>ID</th><th>이름</th><th>대출횟수</th><th>연체횟수</th></tr></thead><tbody></tbody></table>
+
+  <h3>연체 대출 목록</h3>
+  <button class="secondary" onclick="loadOverdue()">새로고침</button>
+  <table id="overdueTable"><thead><tr><th>LoanID</th><th>회원</th><th>책</th><th>만료일</th></tr></thead><tbody></tbody></table>
+</section>
+
+<section id="memberPanel" class="hidden">
+  <h2>📖 내 대출내역</h2>
+  <button class="secondary" onclick="loadMyLoans()">새로고침</button>
+  <table id="myLoanTable"><thead><tr><th>LoanID</th><th>책</th><th>만료일</th><th>반납여부</th><th></th></tr></thead><tbody></tbody></table>
+</section>
+
+<section id="catalogSection">
+  <h2>📚 도서 목록</h2>
+  <table id="bookTable"><thead><tr><th>제목</th><th>저자</th><th>분류</th><th>재고</th><th></th></tr></thead><tbody></tbody></table>
+  <div class="pager">
+    <button class="secondary" onclick="changePage(-1)">이전</button>
+    <span id="pageInfo"></span>
+    <button class="secondary" onclick="changePage(1)">다음</button>
+  </div>
+</section>
+
+<script>
+const API = "";
+let state = { role: null, token: null, memberId: null, page: 0, size: 5, inventories: [] };
+
+function switchTab(name, btn) {
+  ["member","librarian","signup"].forEach(t => {
+    document.getElementById("tab-"+t).classList.toggle("hidden", t !== name);
+  });
+  document.querySelectorAll(".tabbtn").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+}
+
+function showMsg(elId, text, ok) {
+  const el = document.getElementById(elId);
+  el.innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${text}</div>`;
+}
+
+async function api(method, path, body, auth) {
+  const headers = { "Content-Type": "application/json" };
+  if (auth && state.token) headers["Authorization"] = "Bearer " + state.token;
+  const res = await fetch(API + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+  if (!res.ok) throw new Error((data && data.error) ? data.error + (data.status ? " ("+data.status+")" : "") : "요청 실패 (" + res.status + ")");
+  return data;
+}
+
+async function loginMember() {
+  try {
+    const token = await api("POST", "/memberAccount/login", {
+      accountName: document.getElementById("m-accountName").value,
+      password: document.getElementById("m-password").value
+    });
+    state.role = "MEMBER";
+    state.token = token;
+    state.memberId = Number(document.getElementById("m-memberId").value);
+    afterLogin();
+  } catch (e) { showMsg("authMsg", e.message, false); }
+}
+
+async function loginLibrarian() {
+  try {
+    const token = await api("POST", "/librarian/login", {
+      accountName: document.getElementById("l-accountName").value,
+      password: document.getElementById("l-password").value
+    });
+    state.role = "LIBRARIAN";
+    state.token = token;
+    afterLogin();
+  } catch (e) { showMsg("authMsg", e.message, false); }
+}
+
+async function signupMemberAccount() {
+  try {
+    await api("POST", "/memberAccount", {
+      accountName: document.getElementById("s-accountName").value,
+      password: document.getElementById("s-password").value,
+      member: { id: Number(document.getElementById("s-memberId").value) }
+    });
+    showMsg("authMsg", "계정 생성됨, 이제 회원 로그인 탭에서 로그인하면 됨", true);
+  } catch (e) { showMsg("authMsg", e.message, false); }
+}
+
+function afterLogin() {
+  document.getElementById("authSection").classList.add("hidden");
+  document.getElementById("whoami").classList.remove("hidden");
+  document.getElementById("whoamiText").textContent =
+    state.role === "LIBRARIAN" ? "사서로 로그인됨" : "회원(ID " + state.memberId + ")으로 로그인됨";
+  document.getElementById("librarianPanel").classList.toggle("hidden", state.role !== "LIBRARIAN");
+  document.getElementById("memberPanel").classList.toggle("hidden", state.role !== "MEMBER");
+  if (state.role === "LIBRARIAN") { loadMembers(); loadOverdue(); }
+  if (state.role === "MEMBER") loadMyLoans();
+  loadBooks();
+}
+
+function logout() {
+  state = { role: null, token: null, memberId: null, page: 0, size: 5, inventories: [] };
+  document.getElementById("authSection").classList.remove("hidden");
+  document.getElementById("whoami").classList.add("hidden");
+  document.getElementById("librarianPanel").classList.add("hidden");
+  document.getElementById("memberPanel").classList.add("hidden");
+  document.getElementById("authMsg").innerHTML = "";
+  loadBooks();
+}
+
+// ---- 도서 목록 ----
+async function loadBooks() {
+  try {
+    const page = await api("GET", `/book?page=${state.page}&size=${state.size}`);
+    const invData = await api("GET", `/bookInventory`).catch(() => []);
+    state.inventories = Array.isArray(invData) ? invData : (invData.content || []);
+    const tbody = document.querySelector("#bookTable tbody");
+    tbody.innerHTML = "";
+    page.content.forEach(book => {
+      const inv = state.inventories.find(i => i.book && i.book.id === book.id);
+      const avail = inv ? inv.availableCopies : "-";
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${book.title}</td><td>${book.author||""}</td><td>${book.category||""}</td>
+        <td><span class="badge">${avail}</span></td>
+        <td>${state.role === "MEMBER" && inv && inv.availableCopies > 0 ? `<button onclick="borrow(${inv.id})">빌리기</button>` : ""}</td>`;
+      tbody.appendChild(tr);
+    });
+    document.getElementById("pageInfo").textContent = `${page.number + 1} / ${page.totalPages || 1} 페이지`;
+  } catch (e) { console.error(e); }
+}
+function changePage(delta) {
+  state.page = Math.max(0, state.page + delta);
+  loadBooks();
+}
+
+async function borrow(inventoryId) {
+  try {
+    const start = new Date();
+    const expire = new Date();
+    expire.setDate(expire.getDate() + 7);
+    await api("POST", "/loan", {
+      bookInventory: { id: inventoryId },
+      member: { id: state.memberId },
+      startDate: start.toISOString().slice(0,10),
+      expireDate: expire.toISOString().slice(0,10)
+    }, true);
+    loadBooks();
+    loadMyLoans();
+  } catch (e) { alert(e.message); }
+}
+
+// ---- 사서: 책 추가 ----
+async function addBookWithInventory() {
+  try {
+    const book = await api("POST", "/book", {
+      title: document.getElementById("b-title").value,
+      author: document.getElementById("b-author").value,
+      category: document.getElementById("b-category").value,
+      publishedYear: Number(document.getElementById("b-year").value) || null
+    }, true);
+    // addBook은 응답이 없으므로 목록 다시 불러와서 방금 만든 책을 찾음
+    const all = await api("GET", "/book?page=0&size=1000", undefined, true);
+    const created = all.content[all.content.length - 1];
+    await api("POST", "/bookInventory", {
+      book: { id: created.id },
+      totalCopies: Number(document.getElementById("b-total").value) || 1
+    }, true);
+    loadBooks();
+  } catch (e) { alert(e.message); }
+}
+
+// ---- 사서: 회원 추가/목록 ----
+async function addMember() {
+  try {
+    await api("POST", "/member", {
+      name: document.getElementById("mem-name").value,
+      birthDate: document.getElementById("mem-birth").value
+    }, true);
+    loadMembers();
+  } catch (e) { alert(e.message); }
+}
+
+async function addLoanByLibrarian() {
+  try {
+    const days = Number(document.getElementById("loan-duration").value);
+    const start = new Date();
+    const expire = new Date();
+    expire.setDate(expire.getDate() + days);
+    await api("POST", "/loan", {
+      bookInventory: { id: Number(document.getElementById("loan-inventoryId").value) },
+      member: { id: Number(document.getElementById("loan-memberId").value) },
+      startDate: start.toISOString().slice(0,10),
+      expireDate: expire.toISOString().slice(0,10)
+    }, true);
+    loadBooks();
+    loadMembers();
+  } catch (e) { alert(e.message); }
+}
+
+async function loadMembers() {
+  try {
+    const members = await api("GET", "/member", undefined, true);
+    const tbody = document.querySelector("#memberTable tbody");
+    tbody.innerHTML = "";
+    members.forEach(m => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${m.id}</td><td>${m.name}</td><td>${m.loanCount}</td><td>${m.overdueCount}</td>`;
+      tbody.appendChild(tr);
+    });
+  } catch (e) { console.error(e); }
+}
+
+async function loadOverdue() {
+  try {
+    const loans = await api("GET", "/loan/overdue", undefined, true);
+    const tbody = document.querySelector("#overdueTable tbody");
+    tbody.innerHTML = "";
+    loans.forEach(l => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${l.id}</td><td>${l.member ? l.member.name : "-"}</td><td>${l.bookInventory && l.bookInventory.book ? l.bookInventory.book.title : "-"}</td><td>${l.expireDate}</td>`;
+      tbody.appendChild(tr);
+    });
+  } catch (e) { console.error(e); }
+}
+
+// ---- 회원: 내 대출내역 ----
+async function loadMyLoans() {
+  try {
+    const loans = await api("GET", `/member/${state.memberId}/loan`, undefined, true);
+    const tbody = document.querySelector("#myLoanTable tbody");
+    tbody.innerHTML = "";
+    loans.forEach(l => {
+      const tr = document.createElement("tr");
+      const title = l.bookInventory && l.bookInventory.book ? l.bookInventory.book.title : "-";
+      tr.innerHTML = `<td>${l.id}</td><td>${title}</td><td>${l.expireDate}</td><td>${l.returned ? "반납완료" : "대출중"}</td>
+        <td>${!l.returned ? `<button onclick="returnLoan(${l.id})">반납</button> <button class="secondary" onclick="renewLoan(${l.id})">연장(1주)</button>` : ""}</td>`;
+      tbody.appendChild(tr);
+    });
+  } catch (e) { console.error(e); }
+}
+
+async function returnLoan(loanId) {
+  try {
+    await api("PUT", `/loan/${loanId}/return`, 1, true);
+    loadMyLoans();
+    loadBooks();
+  } catch (e) { alert(e.message); }
+}
+
+async function renewLoan(loanId) {
+  try {
+    await api("PUT", `/loan/${loanId}/renewal`, "WEEK_1", true);
+    loadMyLoans();
+  } catch (e) { alert(e.message); }
+}
+
+loadBooks();
+</script>
+</body>
+</html>
